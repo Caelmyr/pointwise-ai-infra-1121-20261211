@@ -1,9 +1,9 @@
 """Inspection views separate observed run orders from the dashboard verdict."""
-from collections import defaultdict
 from fractions import Fraction
 
 from pixrelay.measurements import coverage, normalize
 
+from .evidence import block_evidence
 from .infer import analyze
 from .summaries import positions, summarize
 
@@ -15,16 +15,16 @@ def inspection(body):
 
 def contrasts(body):
     batch=normalize(body)
-    cells=defaultdict(dict)
-    for data in batch['pairs']:
-        if data['ticks'] is None:
-            continue
-        first,second=data['ticks']
-        value=first-second if data['order']=='LN' else second-first
-        cells[data['block']].setdefault(data['order'],set()).add(value)
-    rows=[]
-    for block,cross in sorted(cells.items()):
-        rows.append({'block':block,'lane_differences':{key:sorted(value) for key,value in sorted(cross.items())}})
+    cells={}
+    for row in block_evidence(batch)['blocks']:
+        cross={}
+        for order,value in row['direction_saving'].items():
+            if value is not None:
+                cross[order]=[value]
+        if cross:
+            cells[row['block']]=cross
+    rows=[{'block':block,'lane_differences':{order:cross[order] for order in sorted(cross)}}
+          for block,cross in sorted(cells.items())]
     return {'run':batch['run'],'differences':rows}
 
 
@@ -33,7 +33,9 @@ def comparison(left,right):
     second=analyze(right)
     if first['profile']!=second['profile']:
         raise ValueError('summaries must compare the same thumbnail profile')
-    gap=Fraction(second['speedup'])-Fraction(first['speedup'])
+    base=Fraction(first['net_saving']) if first['net_saving'] is not None else Fraction()
+    updated=Fraction(second['net_saving']) if second['net_saving'] is not None else Fraction()
+    gap=updated-base
     return {'before':first['run'],'after':second['run'],'verdict_changed':first['eligible']!=second['eligible'],
             'saving_change':str(gap),'pair_count_change':second['pairs']-first['pairs']}
 
@@ -45,7 +47,8 @@ def inventory(state, rack=None):
         if rack is not None and rack!=report['rack']:
             continue
         evidence.append({'run':key,'rack':report['rack'],'generation':report['generation'],
-                         'profile':report['profile'],'eligible':report['eligible'],'speedup':report['speedup']})
+                         'profile':report['profile'],'eligible':report['eligible'],
+                         'speedup':report['speedup'],'net_saving':report['net_saving']})
     return {'trials':evidence}
 
 
@@ -71,31 +74,33 @@ def rank_tests(state, rack, profile):
         ranks.setdefault(row['generation'],[]).append(row)
     result=[]
     for generation, rows in sorted(ranks.items()):
-        ordered=sorted(rows,key=lambda row:(-Fraction(row['speedup']),row['run']))
-        result.append({'generation':generation,'trials':ordered,'positive':sum(Fraction(row['speedup'])>0 for row in rows)})
+        def rank_key(row):
+            value=Fraction(row['net_saving']) if row['net_saving'] is not None else Fraction()
+            return (-value,row['run'])
+        ordered=sorted(rows,key=rank_key)
+        result.append({'generation':generation,'trials':ordered,
+                       'positive':sum(Fraction(row['net_saving'])>0 for row in rows
+                                      if row['net_saving'] is not None)})
     return {'rack':rack,'profile':profile,'history':result}
 
 
 def stability(body):
-    """Observe influence of individual blocks on the existing headline metric."""
-    batch=normalize(body)
-    delta={}
-    for pair in batch['pairs']:
-        if pair['ticks'] is None:
-            continue
-        first,second=pair['ticks']
-        difference=(first-second)*(1 if pair['order']=='LN' else -1)
-        totals=delta.setdefault(pair['block'],[0,0])
-        totals[0]+=difference
-        totals[1]+=1
-    total=sum(value[0] for value in delta.values())
-    count=sum(value[1] for value in delta.values())
+    """Leave-one-block influence on the block-level mean net saving."""
+    evidence=block_evidence(body)
+    complete=[row for row in evidence['blocks'] if row['complete']]
+    total=sum((row['net_saving'] for row in complete),Fraction())
+    count=len(complete)
     rows=[]
-    for block,(signed,n) in sorted(delta.items()):
-        remainder=count-n
-        guess=Fraction(total-signed,remainder) if remainder else None
-        rows.append({'block':block,'other_pairs':remainder,'estimate':str(guess) if guess is not None else None})
-    return {'run':batch['run'],'rows':rows,'full':str(Fraction(total,count)) if count else None}
+    for row in evidence['blocks']:
+        if not row['complete']:
+            rows.append({'block':row['block'],'other_blocks':count,'estimate':None})
+            continue
+        remainder=count-1
+        guess=Fraction(total-row['net_saving'],remainder) if remainder else None
+        rows.append({'block':row['block'],'other_blocks':remainder,
+                     'estimate':str(guess) if guess is not None else None})
+    return {'run':evidence['run'],'rows':rows,
+            'full':str(Fraction(total,count)) if count else None}
 
 
 def timing_buckets(body,step):
@@ -117,7 +122,7 @@ def timing_buckets(body,step):
 
 
 def compare_cells(body,block):
-    """List observed decoder deltas grouped by the run order of a single image."""
+    """List the decoder deltas observed in both run orders of one image."""
     from pixrelay.measurements import block_samples
 
     source=block_samples(body,block)

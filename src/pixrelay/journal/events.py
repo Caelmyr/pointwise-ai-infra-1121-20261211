@@ -7,7 +7,8 @@ def bookmark(window):
     if window is None:
         return None
     return {'generation':window['generation'],'available':window['budget'],
-            'delivered':len(window['done']),'evidence':window['evidence'],'count':len(window['jobs'])}
+            'delivered':len(window['done']),'adopted':dict(window.get('adopted',{})),
+            'count':len(window['jobs'])}
 
 
 def transact(path, operation, data, apply):

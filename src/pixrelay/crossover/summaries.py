@@ -22,15 +22,3 @@ def positions(pairs):
         group['first'].append(first)
         group['second'].append(second)
     return {order:{location:summarize(values) for location,values in part.items()} for order,part in groups.items()}
-
-
-def raw_lanes(batch):
-    raw={'legacy':[],'candidate':[]}
-    for pair in batch['pairs']:
-        if pair['ticks'] is None:
-            continue
-        lead,trail=pair['ticks']
-        legacy,candidate=(lead,trail) if pair['order']=='LN' else (trail,lead)
-        raw['legacy'].append(legacy)
-        raw['candidate'].append(candidate)
-    return raw

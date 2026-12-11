@@ -2,16 +2,29 @@
 
 每份 `diagnose` 文档标记 `run`、`rack`、`generation`、`profile`。`pairs` 各项的 `block` 指同一张源的复跑身份。`order` 为 `LN` 或 `NL`，L 为兼容解码器，N 为候选。`ticks` 按实际运行顺序列两个非负整数。`null` 表示该方向未取得完整计数。重送、落单与同向冲突可在 `inspect` 中查看。`evidence` 可读回归档的原输入及看板。
 
+## 块级资格判定
+
+计量台按源图组织 `block`，同一块的 L→N 与 N→L 使用同一张图、同一输出规格与主机代，两条试跑各从冷缓存开始，第二次解码获得同一个与解码器无关的缓存优惠。对 L→N 的 `[a,b]` 与 N→L 的 `[d,e]`：`a=L 冷`、`d=N 冷`、`b=N 热=N-c`、`e=L 热=L-c`，共享优惠为 `d-b = a-e`，块内净节省为 `L-N = mean(a-b, e-d)`。不同输入难度与共同计数起点同时作用于两个解码器，不计入候选变化。
+
+* 相同方向、相同有效计数的原样重送只去重，不增加证据；
+* 同块同方向出现不同有效计数时无法确认，整块隔离为 `conflicting`；
+* 空计数、缺另一方向的块标记为 `incomplete` 并排除，重复、到达顺序以及只改变第二位置的缓存变化都不会让证据更充分；
+* 至少两个有效完整块，且每个完整块的 `net_saving` 都为正，才对该台主机的该代、该规格签发资格。
+
+报告中的 `blocks` 给出可重算的方向证据（`direction_saving`、`cache_bonus`、`legacy_ticks`、`candidate_ticks`）、每块 `net_saving`、总体 `net_saving`（同时保留在 `speedup`）、`supported_blocks`、`excluded_blocks` 与 `ineligible_reasons`。`legacy`/`candidate` 均值只取完整块的冷缓存计数，落单重送不再能拉动解码器均值。
+
 启动一个工作窗后便可加入同一窗口的作业。输入 `pixels` 是行优先的 2×2 灰度四元组，每值 0–255。正常路径作 2×2 均值后取整，候选路径使用左上采样，二者均输出可读的单像素 PGM。作业实发分别扣预留 5 或 3 工作单位，恢复成功的旧作业请求可以拿回原凭证。台账的工作单位用于估算当班吞吐，试跑 CPU 计数来自独立计量。
 
 | 动作 | 数据 | 可观察结果 |
 |---|---|---|
 | `start` | `window`, `rack`, `budget` | 开一个当班窗口，主机代起于 1 |
-| `adopt` | `window`, `evidence` | 为窗口选一份候选试跑 |
+| `adopt` | `window`, `evidence` | 按试跑自身的规格登记候选资格；必须同主机、同当前代且报告合格 |
 | `enqueue` | `window`, `job`, `profile`, `pixels` | 保存待办和当前主机代 |
-| `deliver` / `artifact` | `window`, `job` | 实际出件或读取既有出件 |
-| `restart` | `window` | 主机进入下一代，保留作业与原始窗额度 |
-| `pending` / `overview` | `window` | 待发及已扣 CPU 工作量 |
+| `deliver` / `artifact` | `window`, `job`，可选 `reserve` | 实际出件或读取既有出件；`reserve=true` 在缺当前资格时拒绝兼容出件并保留额度 |
+| `restart` | `window` | 主机进入下一代，保留作业与原始窗额度，旧代试跑仅留档 |
+| `pending` / `overview` | `window` | 待发、已扣 CPU 工作量与各规格当前实际路线 |
 | `export` / `verify` | `path`，导出另给 `window`、`job` | 写出真实 PGM 或在无台账条件核验 |
+
+派件按作业规格、主机及当前代核对资格：只有被 `adopt` 且仍与窗口主机代一致的试跑才能让该规格走候选（扣 3），否则走兼容路径（扣 5）。已出件的台账与扣费永不改写。重启后已交付件保持原引擎、原代与原凭证，待出件按当前代的有效证据重新决定；新代资格补齐后，先前排队尚未出件的同规格工单即可走候选，每份作业只扣一次实际交付费用。缺资格时可用兼容路径在额度内完成，或用 `reserve` 为即将补齐的资格留额度并让待办继续可见。旧格式台账在读取时迁移为按规格登记的 `adopted` 映射，已交付缩略图原样保留。
 
 HTTP 的读取动作在查询串给参数，写操作用 JSON 请求体。`/routes` 提供可调用方法。`bench` 和 `fuzz` 只使用内置试跑组合，无需网络或图像库。

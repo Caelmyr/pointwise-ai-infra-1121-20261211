@@ -22,6 +22,18 @@ def decode(body):
         raise ValueError('relay manifest cannot restore dispatch state')
     if not isinstance(state.get('events'),list):
         raise ValueError('relay manifest lacks its event stream')
+    # Older journals kept one window-wide engine/evidence pair.  Migrate the
+    # adopted trial into the per-profile map without touching delivered work.
+    for window in state['windows'].values():
+        if not isinstance(window,dict):
+            raise ValueError('relay manifest cannot restore dispatch state')
+        if 'adopted' not in window:
+            adopted={}
+            legacy_evidence=window.get('evidence')
+            trial=state['trials'].get(legacy_evidence) if legacy_evidence else None
+            if trial is not None:
+                adopted[trial['report']['profile']]=legacy_evidence
+            window['adopted']=adopted
     return state
 
 

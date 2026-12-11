@@ -56,8 +56,12 @@ def replay(options):
         after=analyze(partial)
         records=coverage(partial)
         drops=sum(not all(item['orders'].values()) for item in records['blocks'])
-        items.append({'run':before['run'],'complete_saving':before['speedup'],'partial_saving':after['speedup'],
-                      'partial_blocks':drops,'changed':before['eligible']!=after['eligible']})
+        # One-sided timeout blocks are isolated: they cannot change the
+        # block-level verdict computed from the still-complete blocks.
+        items.append({'run':before['run'],'complete_saving':before['speedup'],
+                      'partial_saving':after['speedup'],
+                      'partial_blocks':drops,'excluded_blocks':after['excluded_blocks']['incomplete'],
+                      'changed':before['eligible']!=after['eligible']})
     return {'seed':seed,'experiment_count':count,'affected':sum(item['changed'] for item in items),'runs':items}
 
 
@@ -156,8 +160,15 @@ def cache_surface(options):
         changed=[]
         for pair in batch['pairs']:
             cold,hot=pair['ticks']
+            # A larger cached-position bonus (smaller hot cost) leaves the
+            # block-level decoder difference unchanged.
             changed.append({**pair,'ticks':[cold,max(0,hot-credit)]})
         result=analyze({**batch,'pairs':changed})
         answers.append({'position_credit':credit,'eligible':result['eligible'],'estimate':result['speedup'],
                         'pairs':result['pairs']})
-    return {'run':batch['run'],'cases':answers}
+    # The same shift expressed as a larger hot cost is exactly invariant.
+    invariant=[]
+    for credit in (0,2,4,8,12,16):
+        changed=[{**pair,'ticks':[pair['ticks'][0],pair['ticks'][1]+credit]} for pair in batch['pairs']]
+        invariant.append(analyze({**batch,'pairs':changed})['speedup'])
+    return {'run':batch['run'],'cases':answers,'invariant_estimates':invariant}

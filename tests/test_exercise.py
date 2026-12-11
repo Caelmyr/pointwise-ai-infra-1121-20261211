@@ -33,16 +33,17 @@ class TestExercise(unittest.TestCase):
         self.assertGreater(growth['p95_ratio'],0)
         self.assertGreater(growth['memory_ratio'],0)
 
-    def test_replay_compares_corresponding_bench_trials(self):
+    def test_replay_isolates_one_sided_blocks_without_reversing_verdict(self):
         result=replay(self.options)
         self.assertEqual(result,replay(self.options))
         self.assertEqual(result['seed'],70)
         self.assertEqual(result['experiment_count'],4)
-        self.assertEqual(result['affected'],4)
+        self.assertEqual(result['affected'],0)
         for row in result['runs']:
             self.assertEqual(row['partial_blocks'],5)
+            self.assertEqual(len(row['excluded_blocks']),5)
+            self.assertEqual(Fraction(row['partial_saving']),Fraction(row['complete_saving']))
             self.assertGreater(Fraction(row['complete_saving']),0)
-            self.assertLess(Fraction(row['partial_saving']),0)
 
     def test_shuffle_only_changes_input_order(self):
         example=reordering(self.options)
@@ -73,7 +74,9 @@ class TestExercise(unittest.TestCase):
         self.assertEqual(len(overview['runs']),4)
         for item in overview['runs']:
             self.assertLessEqual(Fraction(item['least']['estimate']),Fraction(item['most']['estimate']))
-        observed=cache_surface(self.options)['cases']
-        self.assertEqual([row['position_credit'] for row in observed],[0,2,4,8,12,16])
-        self.assertEqual({row['estimate'] for row in observed},{observed[0]['estimate']})
-        self.assertTrue(all(row['eligible'] for row in observed))
+        observed=cache_surface(self.options)
+        cases=observed['cases']
+        self.assertEqual([row['position_credit'] for row in cases],[0,2,4,8,12,16])
+        self.assertEqual({row['estimate'] for row in cases},{cases[0]['estimate']})
+        self.assertTrue(all(row['eligible'] for row in cases))
+        self.assertEqual(set(observed['invariant_estimates']),{cases[0]['estimate']})

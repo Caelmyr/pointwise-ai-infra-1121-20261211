@@ -2,17 +2,27 @@
 from pixrelay.rendering import review
 
 from .contracts import COST
+from .routing import qualified_trial
+
+
+def _qualified_profiles(window, state):
+    if state is None:
+        return set()
+    return {profile for profile in window['adopted']
+            if qualified_trial(state, window, profile) is not None}
 
 
 def pending(window):
     rows=[]
     for name, job in window['jobs'].items():
         if name not in window['done']:
-            rows.append({'job':name,'profile':job['profile'],'registered_generation':job['generation']})
+            rows.append({'job':name,'profile':job['profile'],
+                         'registered_generation':job['generation'],
+                         'stale_generation':job['generation']!=window['generation']})
     return {'pending':rows,'available':window['budget'],'generation':window['generation']}
 
 
-def overview(window):
+def overview(window, state=None):
     by_profile={}
     for name,job in window['jobs'].items():
         status=by_profile.setdefault(job['profile'],{'delivered':0,'waiting':0,'charged':0})
@@ -21,32 +31,41 @@ def overview(window):
             status['charged']+=window['done'][name]['cost']
         else:
             status['waiting']+=1
+    qualified=sorted(_qualified_profiles(window,state))
     return {'rack':window['rack'],'generation':window['generation'],'available':window['budget'],
-            'engine':window['engine'],'by_profile':by_profile,'charged':window['initial']-window['budget']}
+            'engines':{profile:('candidate' if profile in qualified else 'legacy')
+                       for profile in sorted(by_profile)},
+            'qualified_profiles':qualified,
+            'by_profile':by_profile,'charged':window['initial']-window['budget']}
 
 
 def history(window):
     return {'generation':window['generation'],'receipts':[review(row) for row in window['done'].values()]}
 
 
-def requirements(window):
+def requirements(window, state=None):
     rows=pending(window)['pending']
     stock=window['budget']
+    qualified=_qualified_profiles(window,state)
     allowed={name:{'capacity':stock//cost,'can_finish_all':stock>=cost*len(rows),'uses':cost*len(rows)}
              for name,cost in COST.items()}
     return {'rack':window['rack'],'generation':window['generation'],'available':stock,
-            'required':len(rows),'options':allowed,'profiles':sorted({row['profile'] for row in rows})}
+            'required':len(rows),'options':allowed,'profiles':sorted({row['profile'] for row in rows}),
+            'qualified_profiles':sorted(qualified)}
 
 
 def versions(window, reports):
+    selected=set(window['adopted'].values())
     results=[]
     for key,entry in sorted(reports.items()):
         trial=entry['report']
         if trial['rack']!=window['rack']:
             continue
+        current=(trial['generation']==window['generation'] and trial['eligible']
+                 and window['adopted'].get(trial['profile'])==key)
         results.append({'trial':key,'profile':trial['profile'],'generation':trial['generation'],
                         'current':trial['generation']==window['generation'],'eligible':trial['eligible'],
-                        'selected':key==window['evidence']})
+                        'usable_now':current,'selected':key in selected})
     return {'current_generation':window['generation'],'trials':results}
 
 

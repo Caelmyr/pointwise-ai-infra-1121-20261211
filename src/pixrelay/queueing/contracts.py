@@ -18,6 +18,8 @@ def request(action,data):
         label(data.get('rack'),'rack')
     if action in ('enqueue','deliver','artifact'):
         label(data.get('job'),'thumbnail job')
+    if action=='deliver' and 'reserve' in data and not isinstance(data['reserve'],bool):
+        raise ValueError('reserve must be a boolean')
     if action=='adopt':
         label(data.get('evidence'),'trial')
     if action=='enqueue':

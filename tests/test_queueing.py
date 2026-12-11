@@ -37,13 +37,24 @@ class TestQueue(unittest.TestCase):
         self.assertEqual(self.call('deliveries',generation=1)['count'],1)
         self.assertEqual(self.call('deliveries',generation=2)['count'],0)
 
-    def test_cannot_adopt_initial_wrong_rack_or_generation(self):
-        for entry in (batch('foreign',rack='R2'),batch('future',generation=2),{**batch('empty'),'pairs':[]}):
+    def test_cannot_adopt_wrong_rack_generation_or_unproven_trial(self):
+        foreign=batch('foreign',rack='R2')
+        future=batch('future',generation=2)
+        empty={**batch('empty'),'pairs':[]}
+        for entry in (foreign,future,empty):
             self.exec('diagnose',entry)
-            with self.subTest(run=entry['run']),self.assertRaisesRegex(ValueError,'host generation'):
-                self.call('adopt',evidence=entry['run'])
-        self.assertEqual(self.call('status')['engine'],'legacy')
-        self.assertEqual(self.call('versions')['trials'][0]['trial'],'empty')
+        with self.assertRaisesRegex(ValueError,'host generation'):
+            self.call('adopt',evidence='foreign')
+        with self.assertRaisesRegex(ValueError,'host generation'):
+            self.call('adopt',evidence='future')
+        with self.assertRaisesRegex(ValueError,'not_enough_complete_blocks'):
+            self.call('adopt',evidence='empty')
+        self.assertEqual(self.call('status')['adopted'],{})
+        versions=self.call('versions')['trials']
+        self.assertEqual([row['trial'] for row in versions],['empty','future'])
+        self.assertFalse(any(row['selected'] for row in versions))
+        self.assertFalse(any(row['usable_now'] for row in versions))
+        self.assertEqual(self.exec('trials',{'rack':'R2'})['trials'][0]['run'],'foreign')
         self.assertEqual(self.call('pending')['pending'],[])
 
     def test_cpu_rejection_leaves_no_artifact(self):
@@ -59,6 +70,69 @@ class TestQueue(unittest.TestCase):
             self.call('artifact',job='t3')
         self.assertEqual(self.call('ceiling')['capacity'],{'legacy':0,'candidate':0})
 
+    def test_qualification_is_scoped_to_profile_and_current_generation(self):
+        self.exec('diagnose',batch())
+        other=batch('other-profile',profile='hover')
+        self.exec('diagnose',other)
+        weak={**batch('weak',profile='hover'),'pairs':batch()['pairs'][:2]}
+        self.exec('diagnose',weak)
+        self.call('adopt',evidence='release')
+        self.call('adopt',evidence='other-profile')
+        with self.assertRaisesRegex(ValueError,'not_enough_complete_blocks'):
+            self.call('adopt',evidence='weak')
+        put(self.exec,job='t1',profile='index')
+        put(self.exec,job='t2',profile='hover')
+        put(self.exec,job='t3',profile='plain')
+        index_job=self.call('deliver',job='t1')
+        hover_job=self.call('deliver',job='t2')
+        plain_job=self.call('deliver',job='t3')
+        self.assertEqual(index_job['engine'],'candidate')
+        self.assertEqual(index_job['evidence'],'release')
+        self.assertEqual(index_job['cost'],3)
+        self.assertEqual(hover_job['engine'],'candidate')
+        self.assertEqual(hover_job['evidence'],'other-profile')
+        self.assertEqual(hover_job['cost'],3)
+        self.assertEqual(plain_job['engine'],'legacy')
+        self.assertIsNone(plain_job['evidence'])
+        self.assertEqual(plain_job['cost'],5)
+        overview=self.call('overview')
+        self.assertEqual(overview['qualified_profiles'],['hover','index'])
+        self.assertEqual(overview['engines'],
+                         {'hover':'candidate','index':'candidate','plain':'legacy'})
+        self.assertEqual(overview['by_profile']['index'],{'delivered':1,'waiting':0,'charged':3})
+        self.assertEqual(overview['charged'],11)
+        self.assertEqual(self.call('pending')['pending'],[])
+
+    def test_stale_adoption_falls_back_to_legacy_after_restart(self):
+        self.exec('diagnose',batch())
+        self.call('adopt',evidence='release')
+        put(self.exec,job='t1')
+        before=self.call('deliver',job='t1')
+        self.assertEqual(before['engine'],'candidate')
+        put(self.exec,job='t2')
+        self.call('restart')
+        # The gen-1 trial stays archived but cannot route gen-2 work.
+        self.assertEqual(self.call('versions')['trials'][0]['usable_now'],False)
+        pending=self.call('pending')['pending']
+        self.assertEqual(pending[0],{'job':'t2','profile':'index',
+                                     'registered_generation':1,'stale_generation':True})
+        fallback=self.call('deliver',job='t2')
+        self.assertEqual(fallback['engine'],'legacy')
+        self.assertIsNone(fallback['evidence'])
+        self.assertEqual(fallback['generation'],2)
+        self.assertEqual(self.call('status')['budget'],3)
+
+    def test_reservation_blocks_legacy_drain_without_spending_allowance(self):
+        put(self.exec)
+        with self.assertRaisesRegex(ValueError,'no current candidate qualification'):
+            self.call('deliver',job='t1',reserve=True)
+        self.assertNotIn('t1',self.call('status')['done'])
+        self.assertEqual(self.call('status')['budget'],11)
+        # Without a reservation the same job still completes on the legacy path.
+        delivered=self.call('deliver',job='t1')
+        self.assertEqual(delivered['engine'],'legacy')
+        self.assertEqual(self.call('status')['budget'],6)
+
     def test_routing_reports_separate_waiting_work_and_receipts(self):
         self.exec('diagnose',batch())
         self.call('adopt',evidence='release')
@@ -66,7 +140,8 @@ class TestQueue(unittest.TestCase):
         put(self.exec,job='t2')
         self.call('deliver',job='t2')
         self.assertEqual(self.call('sheet')['columns'],[{'job':'t2','engine':'candidate','generation':1}])
-        self.assertEqual(self.call('overview')['by_profile']['index'],{'delivered':1,'waiting':1,'charged':3})
+        self.assertEqual(self.call('overview')['by_profile']['index'],
+                         {'delivered':1,'waiting':1,'charged':3})
         self.assertEqual(self.call('pending')['pending'][0]['job'],'t1')
         self.assertEqual(self.call('requirements')['options']['legacy']['uses'],5)
         self.assertEqual(self.call('versions')['trials'][0]['selected'],True)

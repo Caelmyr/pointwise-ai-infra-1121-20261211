@@ -1,17 +1,12 @@
-"""Current screening dashboard uses the decoder timing columns."""
-from fractions import Fraction
-
-from pixrelay.measurements import normalize
-
-from .summaries import raw_lanes, summarize
+"""Screening dashboard built from per-block directional evidence."""
+from .evidence import evaluate
 
 
 def analyze(batch):
-    batch=normalize(batch)
-    observed=raw_lanes(batch)
-    legacy=observed['legacy']
-    candidate=observed['candidate']
-    saving=Fraction(sum(legacy)-sum(candidate),len(legacy)) if legacy else Fraction()
-    return {'run':batch['run'],'rack':batch['rack'],'generation':batch['generation'],'profile':batch['profile'],
-            'speedup':str(saving),'eligible':bool(len(legacy)>=4 and saving>0),'pairs':len(legacy),
-            'legacy':summarize(legacy),'candidate':summarize(candidate)}
+    """Decide whether the candidate decoder qualifies for one host/profile.
+
+    The verdict is derived block by block: pooled per-decoder averages cannot
+    distinguish a real decoder change from input difficulty or the shared
+    second-position cache bonus.
+    """
+    return evaluate(batch)
