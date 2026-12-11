@@ -1,0 +1,40 @@
+{
+  "run": "fresh",
+  "rack": "r1",
+  "generation": 2,
+  "profile": "index",
+  "pairs": [
+    {
+      "block": "tile-a",
+      "order": "LN",
+      "ticks": [
+        15,
+        2
+      ]
+    },
+    {
+      "block": "tile-a",
+      "order": "NL",
+      "ticks": [
+        10,
+        7
+      ]
+    },
+    {
+      "block": "tile-b",
+      "order": "LN",
+      "ticks": [
+        25,
+        12
+      ]
+    },
+    {
+      "block": "tile-b",
+      "order": "NL",
+      "ticks": [
+        20,
+        17
+      ]
+    }
+  ]
+}

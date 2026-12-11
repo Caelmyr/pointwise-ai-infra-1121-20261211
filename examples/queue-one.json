@@ -1,0 +1,11 @@
+{
+  "window": "morning",
+  "job": "t1",
+  "profile": "index",
+  "pixels": [
+    32,
+    48,
+    96,
+    224
+  ]
+}

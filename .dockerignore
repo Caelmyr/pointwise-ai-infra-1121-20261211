@@ -1,0 +1,5 @@
+.git
+__pycache__
+.pytest_cache
+relay.json
+relay.json.lock

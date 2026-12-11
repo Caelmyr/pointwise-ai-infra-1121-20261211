@@ -1,0 +1,9 @@
+services:
+  app:
+    build: .
+    ports:
+      - '127.0.0.1:22980:22980'
+    volumes:
+      - relay-data:/var/relay
+volumes:
+  relay-data:

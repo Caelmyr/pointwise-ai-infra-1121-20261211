@@ -1,0 +1,136 @@
+{
+  "run": "trial",
+  "rack": "r1",
+  "generation": 1,
+  "profile": "index",
+  "pairs": [
+    {
+      "block": "tile-a",
+      "order": "LN",
+      "ticks": [
+        15,
+        2
+      ]
+    },
+    {
+      "block": "tile-a",
+      "order": "NL",
+      "ticks": [
+        10,
+        7
+      ]
+    },
+    {
+      "block": "tile-b",
+      "order": "LN",
+      "ticks": [
+        25,
+        12
+      ]
+    },
+    {
+      "block": "tile-b",
+      "order": "NL",
+      "ticks": [
+        20,
+        17
+      ]
+    },
+    {
+      "block": "partial-0",
+      "order": "NL",
+      "ticks": [
+        10,
+        7
+      ]
+    },
+    {
+      "block": "partial-1",
+      "order": "NL",
+      "ticks": [
+        10,
+        7
+      ]
+    },
+    {
+      "block": "partial-2",
+      "order": "NL",
+      "ticks": [
+        10,
+        7
+      ]
+    },
+    {
+      "block": "partial-3",
+      "order": "NL",
+      "ticks": [
+        10,
+        7
+      ]
+    },
+    {
+      "block": "partial-4",
+      "order": "NL",
+      "ticks": [
+        10,
+        7
+      ]
+    },
+    {
+      "block": "partial-5",
+      "order": "NL",
+      "ticks": [
+        10,
+        7
+      ]
+    },
+    {
+      "block": "partial-6",
+      "order": "NL",
+      "ticks": [
+        10,
+        7
+      ]
+    },
+    {
+      "block": "partial-7",
+      "order": "NL",
+      "ticks": [
+        10,
+        7
+      ]
+    },
+    {
+      "block": "partial-8",
+      "order": "NL",
+      "ticks": [
+        10,
+        7
+      ]
+    },
+    {
+      "block": "partial-9",
+      "order": "NL",
+      "ticks": [
+        10,
+        7
+      ]
+    },
+    {
+      "block": "partial-10",
+      "order": "NL",
+      "ticks": [
+        10,
+        7
+      ]
+    },
+    {
+      "block": "partial-11",
+      "order": "NL",
+      "ticks": [
+        10,
+        7
+      ]
+    }
+  ]
+}
